@@ -78,3 +78,119 @@ This approach provides several benefits:
 #### Approach 2: Deep Dive
 
 In this section a blueprint is explained, which is based on a pytest-driven framework to run integration test. Every test case follows a standardized structure focused on reproducibility, isolation
+
+The main Phases are:
+
+1. Setup Phase: Create a new ephemeral Unity Catalog schemas and volumes required for each test run, so that each run is consistent and independent of prior or parallel executions (schema and volume creation privilegies/grants are required).
+
+2. Trigger Phase: Invoke the deployed Workflow via the Workspace Client, initiated from within a Pytest fixture. Support parametrization to test different pipeline configurations, allowing each test to run in paralle and isolation (i.e., in its own UC schema). The trigger simulates a production job, validating orchestration logic and Databricks dependencies that local Spark test cannot achieve
+
+3. Assertation and Cleanup Phase: After workflow completion, assertations validate results like record counts and values in Delta or records to specific snapshot (also leveraging `pyspark.testing assertDataFrameEqual` method). Then cleanup logic tears down ephemeral resources.
+
+This blends the consistent validation or real Databricks runtime behaviour with speed and productivity of local development and testing.
+
+#### Approach 2: Orchestrating Tests with `databricks-labs-pytester`
+
+The `databricks-labs-pytester` package is a valuable library for orchestrating integration tests with Databricks. It enhances Pytest by providing native Databricks capabilities for resource management, Spark session handling and test isolation.
+
+It offers several benefits:
+- Pre-built fixtures handle environment setup, such as the creation of ephemeral Unity Catalog schemas and volumes required for tests
+- Workspace integration exposes convenient APIs (through the ws fixture) to trigger and monitor Databricks workflows
+- Lifecycle consistency guarantees clean setup and teardown execution even when tests fail
+
+Below an example:
+
+```python
+import pytest
+from databricks.sdk.service.jobs import RunResultState
+
+@pytest.mark.integration_test # mark it to run it separately (upon registration)
+def test_job(
+    spark, # SparkSession fixture via Databricks Connect to run Spark commands on Databricks Compute
+    make_schema, # fixture to create an ephemeral schema for testing
+    ws, # fixture to access the Databricks Workspace Client (upon authN)
+    job_id, # custom fixture to 
+) -> None:
+    catalog_name = "main"
+
+    # Create ephemeral schema
+    schema_name = make_schema(catalog_name=catalog_name).name
+
+    # Trigger Databricks Job via Workspace Client fixture
+    run_wait = ws.jobs.run_now(
+        job_id=job_id,
+        python_params=[catalog_name, schema_name],
+    )
+
+    # Wait for completion and validate output
+    run_result = run_wait.result()
+    result_status = run_result.state.result_state
+    assert result_state == RunResultState.SUCCESS # want job to run successfully
+
+    # Validate saved table (can also leverage pyspark.testing assertDataFrameEqual on a ref dataset)
+
+    output_df = spark.read.table(f"{catalog_name}.{schema_name}.my_table")
+    assert output_df.count() > 0 # with dataframe assertation from Pyspark more useful tests can be done
+
+@pytest.fixture
+def job_id(ws, request):
+    """Fixture to retrieve the latest Job ID given a Job name."""
+    job_name = request.config.getoption("--job-name") # option to be registered in conftest.py as parsed option
+    job_id = next(
+        (job.job_id for job in ws.jobs.list() if job.settings.name == job_name), None
+    )
+    if job_id is None:
+        raise ValueError(f"Job '{job_name}' not found.")
+    
+    return job_id
+```
+
+### Databricks Connect
+
+Databricks Connect powers the actual Spark execution on any Databricks compute, including Serverless.
+Databricks Serverless is a good option due to its instant spin up which is critical for fast test completion.
+
+Through Databricks Connect, tests:
+- Operate natively with Unity Catalog assets on Databricks
+- Execute Spark operations remotely on Databricks runtime/environment
+- Maintain parity with prod config without managing any local Spark clusters
+
+### Managing Python Environments via uv
+
+Unit and Integration tests depend on different Spark and Databricks runtime contexts. Uv allows to manage it with ease, hence enforing dependency isolation accross dependency groups in the pyproject.toml.
+
+An example is:
+
+```toml
+[dependency-groups]
+
+dev = [
+    "databricks-connect==17.1.0", # choose version based on Databricks compute one
+]
+unit-tests = [
+    "pyspark>=4.0.0,<5.0.0", # it breaks with databricks-connect within same env
+    "pytest>=8.3.4",
+]
+integration-tests = [
+    "pytest>=8.3.4",
+    "databricks-labs-pytester",
+]
+```
+
+The usage patterns are:
+
+Run Integration tests (installs only integration-tests group):
+```bash
+uv sync --only-group integration-tests dev
+uv run python -m pytest -rsx -m integration_test --job-name="job-to-test"
+```
+
+Run Unit tests:
+```bash
+uv sync --only-group unit-tests
+uv run python -m pytest -m unit_test
+```
+
+Uv allows easy and flexible management of virtual environments at runtime too and pytest allows to select just dedicated tests via marker. Therefore, this setting allows to test accross multiple layers while maintaining a single and consistent repo.
+
+Databricks-labs-pytester leverage databricks-connect to supply the spark fixture, when not installed then a local installation of pyspark is needed with custom fixture with JDK installation to run Spark (e.g., via Docker image).
