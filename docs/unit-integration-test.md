@@ -94,6 +94,7 @@ This blends the consistent validation or real Databricks runtime behaviour with 
 The `databricks-labs-pytester` package is a valuable library for orchestrating integration tests with Databricks. It enhances Pytest by providing native Databricks capabilities for resource management, Spark session handling and test isolation.
 
 It offers several benefits:
+
 - Pre-built fixtures handle environment setup, such as the creation of ephemeral Unity Catalog schemas and volumes required for tests
 - Workspace integration exposes convenient APIs (through the ws fixture) to trigger and monitor Databricks workflows
 - Lifecycle consistency guarantees clean setup and teardown execution even when tests fail
@@ -151,6 +152,7 @@ Databricks Connect powers the actual Spark execution on any Databricks compute, 
 Databricks Serverless is a good option due to its instant spin up which is critical for fast test completion.
 
 Through Databricks Connect, tests:
+
 - Operate natively with Unity Catalog assets on Databricks
 - Execute Spark operations remotely on Databricks runtime/environment
 - Maintain parity with prod config without managing any local Spark clusters
@@ -158,6 +160,7 @@ Through Databricks Connect, tests:
 ### Managing Python Environments via uv
 
 Unit and Integration tests depend on different Spark and Databricks runtime contexts. Uv allows to manage it with ease, hence enforing dependency isolation accross dependency groups in the pyproject.toml.
+See [here](https://docs.databricks.com/aws/en/dev-tools/databricks-connect/requirements) for versions compatibility of `databricks-connect`.
 
 An example is:
 
@@ -180,12 +183,14 @@ integration-tests = [
 The usage patterns are:
 
 Run Integration tests (installs only integration-tests group):
+
 ```bash
 uv sync --only-group integration-tests dev
 uv run python -m pytest -rsx -m integration_test --job-name="job-to-test"
 ```
 
 Run Unit tests:
+
 ```bash
 uv sync --only-group unit-tests
 uv run python -m pytest -m unit_test
@@ -194,3 +199,9 @@ uv run python -m pytest -m unit_test
 Uv allows easy and flexible management of virtual environments at runtime too and pytest allows to select just dedicated tests via marker. Therefore, this setting allows to test accross multiple layers while maintaining a single and consistent repo.
 
 Databricks-labs-pytester leverage databricks-connect to supply the spark fixture, when not installed then a local installation of pyspark is needed with custom fixture with JDK installation to run Spark (e.g., via Docker image).
+
+To properly use pytester some environment variables need to be set up:
+
+- `DATABRICKS_HOST`=your-host # host of the Databricsk environment
+- `DATABRICKS_CLUSTER_ID`=cluster-id # Databricks compute identifier (set auto to use Serverless)
+- `DATABRICKS_WAREHOUSE_ID`=warehouse-id # Databricks warehouse identifier to run fixture using it for SQL queries

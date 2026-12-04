@@ -1,0 +1,68 @@
+[project]
+name = "integration-testing"
+version = "0.1.0"
+description = "Blueprint for Databricks Lakeflow Jobs and Testing"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "loguru>=0.8.0",
+]
+
+[dependency-groups]
+
+dev = [
+    "databricks-connect==18.0.0",
+    "ruff>=0.17.6",
+    "ty>=1.1.0",
+]
+
+testing = [
+    "pytest>=9",
+    "pytest-sugar",
+    "pytest-cov",
+]
+
+integration-test = [
+    "databricks-labs-pytester",
+    {include-group = "testing"},
+]
+
+[project.scripts]
+integration-testing = "integration_testing:main"
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+    "integration_test: Requires a Databricks cluster to run the test", # select via -m integration_test or skip via -m 'not integration_test'
+    "unit_test: Does not require a Databricks cluster to run the test", # select via -m unit_test or skip via -m 'not unit_test'
+    "require_dbr_runtime: Tests that require a specific Databricks runtime version", # select via -m dbr_runtime or skip via -m 'not dbr_runtime'
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+ignore = [
+    "E203",
+]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.analysis]
+allowed-unresolved-imports = ["*"]
+
+[tool.ty.rules]
+dynamic-function-decorator-return = "error"
+missing-type-argument = "error"
+possibly-unresolved-reference = "warn"
+unused-type-ignore-comment = "error"
+unsound-return = "error"
+
+

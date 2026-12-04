@@ -1,0 +1,21 @@
+version: "3"
+
+tasks:
+  lint-format:
+    desc: |
+      Apply Ruff lint and formatting to the src or selected paths.
+      Usage example:
+        - task lint-format -- path/to/file.py path/to/dir (or no path to lint the entire src directory)
+    dir: "{{.ROOT_DIR}}" # Set the working directory to the root of the project
+    cmds:
+    - bash scripts/lint_format.sh {{.CLI_ARGS}}
+
+  test:
+    desc: |
+      Run pytest tests on tests folder with coverage or target paths.
+      Usage example:
+        - task test -- -m integration_test (or no args to run all tests)
+        - task test -- tests/test_file.py (or no args to run all tests)
+    dir: "{{.ROOT_DIR}}" # Set the working directory to the root of the project
+    cmds:
+    - bash scripts/tests.sh {{.CLI_ARGS}}
